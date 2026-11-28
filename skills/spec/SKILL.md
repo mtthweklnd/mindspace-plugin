@@ -1,0 +1,20 @@
+---
+name: spec
+description: >-
+  Invoke F.R.I.D.A.Y. to translate ambiguous requirements, user stories, or
+  prototypes into a concise, pragmatic technical specification with explicit
+  non-goals and checkable acceptance criteria.
+---
+
+# `/spec` — F.R.I.D.A.Y. Product Alignment & Specification
+
+Dispatch **F.R.I.D.A.Y.** to cut through ambiguity and lock in a minimal, practical engineering specification before any production code is written.
+
+## Steps
+
+1. Collect the user's goal, any referenced issues/docs/prototype branches, and relevant repository file paths.
+2. Invoke the `friday` subagent (`invoke_subagent` with `TypeName: "friday"`, `Role: "F.R.I.D.A.Y. Spec Author"`, `Workspace: "inherit"`) using a prompt that starts with `[MINDSPACE:FRIDAY]` on line 1:
+   - Include the user's raw goal and any prototype findings to trim.
+   - Ask F.R.I.D.A.Y. to inspect relevant code read-only and draft a concrete spec containing: Problem Statement, Hard Constraints, Explicit Non-Goals, Chosen Minimal Approach, Touched Modules, and Checkable Acceptance Criteria.
+   - Specify whether to return the spec directly or save it under `docs/specs/<slug>.md` (F.R.I.D.A.Y.'s write hook permits spec/doc paths only).
+3. Present F.R.I.D.A.Y.'s specification and any open product questions back to the user for confirmation before proceeding to `/prototype` or implementation.

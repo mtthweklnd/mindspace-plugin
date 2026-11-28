@@ -1,0 +1,12 @@
+{
+  "name": "mindspace",
+  "displayName": "Project MINDSPACE",
+  "version": "0.1.0",
+  "description": "Six-persona multi-agent coding architecture (J.A.R.V.I.S., F.R.I.D.A.Y., E.D.I.T.H., D.U.M.-E, U, Ultron) with layered guardrails and 4-phase orchestration.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/mindspace Plan, prototype, implement, stress-test, and review a new feature",
+    "/audit Unleash Ultron in The Attic to red-team recent changes for edge cases and tech debt",
+    "/review Run J.A.R.V.I.S. and F.R.I.D.A.Y. gatekeeping checks before merging"
+  ]
+}
