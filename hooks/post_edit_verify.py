@@ -23,12 +23,14 @@ from mindspace_lib import (
     WRITE_TOOL_NAMES,
     detect_persona,
     emit_json,
+    extract_tool_call,
     find_repo_root,
     get_verify_state_path,
     is_in_artifact_dir,
     load_repo_config,
     read_stdin_payload,
     resolve_cwd,
+    resolve_session_id,
     resolve_tool_path,
 )
 
@@ -53,11 +55,11 @@ def _save_state(path: Path, state: dict[str, Any]) -> None:
 
 def process_post_edit(payload: dict[str, Any]) -> None:
     """Verify edited files for D.U.M.-E (or opted-in globalEnforcement) and record status."""
-    tool_call = payload.get("toolCall")
-    if not isinstance(tool_call, dict):
+    extracted = extract_tool_call(payload)
+    if extracted is None:
         return
 
-    tool_name = str(tool_call.get("name", "")).strip().lower()
+    tool_name, tool_args = extracted
     if tool_name not in WRITE_TOOL_NAMES:
         return
 
@@ -73,7 +75,7 @@ def process_post_edit(payload: dict[str, Any]) -> None:
     if persona != "DUM-E" and not config.get("globalEnforcement"):
         return
 
-    target = resolve_tool_path(tool_call, cwd)
+    target = resolve_tool_path(tool_args, cwd)
     if target is None or is_in_artifact_dir(target, payload):
         return
 
@@ -81,7 +83,7 @@ def process_post_edit(payload: dict[str, Any]) -> None:
     if result.get("status") == "skip":
         return
 
-    conv_id = str(payload.get("conversationId", "default"))
+    conv_id = resolve_session_id(payload)
     state_path = get_verify_state_path(conv_id)
     state = _load_state(state_path)
     state["persona"] = persona or "GLOBAL"

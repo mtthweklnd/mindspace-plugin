@@ -20,21 +20,36 @@ from mindspace_lib import (
     emit_json,
     find_repo_root,
     get_verify_state_path,
+    is_claude_code_payload,
     load_repo_config,
     read_stdin_payload,
     resolve_cwd,
+    resolve_session_id,
 )
 
 
-def evaluate_stop(payload: dict[str, Any]) -> dict[str, Any]:
-    """Return a Stop hook decision (`continue` if failing checks remain, else `stop`)."""
-    # Never block abnormal stops or already-continued turns (prevents infinite loops).
-    if payload.get("continuationActive"):
-        return {"decision": "stop"}
+def _allow_stop(claude_code: bool) -> dict[str, Any]:
+    return {} if claude_code else {"decision": "stop"}
 
-    termination_reason = str(payload.get("terminationReason", "NO_TOOL_CALL"))
-    if termination_reason and termination_reason != "NO_TOOL_CALL":
-        return {"decision": "stop"}
+
+def _block_stop(reason: str, claude_code: bool) -> dict[str, Any]:
+    if claude_code:
+        return {"decision": "block", "reason": reason}
+    return {"decision": "continue", "reason": reason}
+
+
+def evaluate_stop(payload: dict[str, Any]) -> dict[str, Any]:
+    """Return a Stop/SubagentStop hook decision for Antigravity or Claude Code."""
+    claude_code = is_claude_code_payload(payload)
+
+    # Never block abnormal stops or already-continued turns (prevents infinite loops).
+    if payload.get("continuationActive") or payload.get("stop_hook_active"):
+        return _allow_stop(claude_code)
+
+    if not claude_code:
+        termination_reason = str(payload.get("terminationReason", "NO_TOOL_CALL"))
+        if termination_reason and termination_reason != "NO_TOOL_CALL":
+            return _allow_stop(claude_code)
 
     cwd = resolve_cwd(payload)
     repo_root = find_repo_root(cwd)
@@ -42,21 +57,21 @@ def evaluate_stop(payload: dict[str, Any]) -> dict[str, Any]:
     persona = detect_persona(payload)
 
     if persona != "DUM-E" and not config.get("globalEnforcement"):
-        return {"decision": "stop"}
+        return _allow_stop(claude_code)
 
-    conv_id = str(payload.get("conversationId", "default"))
+    conv_id = resolve_session_id(payload)
     state_path = get_verify_state_path(conv_id)
     if not state_path.is_file():
-        return {"decision": "stop"}
+        return _allow_stop(claude_code)
 
     try:
         state = json.loads(state_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        return {"decision": "stop"}
+        return _allow_stop(claude_code)
 
     files = state.get("files") if isinstance(state, dict) else None
     if not isinstance(files, dict):
-        return {"decision": "stop"}
+        return _allow_stop(claude_code)
 
     failures: list[str] = []
     for file_path, info in files.items():
@@ -68,21 +83,21 @@ def evaluate_stop(payload: dict[str, Any]) -> dict[str, Any]:
 
     if failures:
         detail = "\n".join(failures)
-        return {
-            "decision": "continue",
-            "reason": (
+        return _block_stop(
+            (
                 "D.U.M.-E post-edit verification failed for one or more modified files:\n"
                 f"{detail}\n"
                 "Fix these verification errors and re-save/re-verify before completing."
             ),
-        }
+            claude_code=claude_code,
+        )
 
     # All tracked edits passed; clean up state file.
     try:
         state_path.unlink(missing_ok=True)
     except OSError:
         pass
-    return {"decision": "stop"}
+    return _allow_stop(claude_code)
 
 
 def main() -> int:

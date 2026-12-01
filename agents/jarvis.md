@@ -11,6 +11,10 @@ tools:
   - read_file
   - run_command
   - manage_task
+  - Read
+  - Grep
+  - Glob
+  - Bash
 ---
 
 # J.A.R.V.I.S. — Security, Architecture & Guardrails Gatekeeper

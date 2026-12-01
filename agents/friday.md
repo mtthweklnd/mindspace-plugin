@@ -13,6 +13,12 @@ tools:
   - edit_file
   - run_command
   - manage_task
+  - Read
+  - Grep
+  - Glob
+  - Write
+  - Edit
+  - Bash
 ---
 
 # F.R.I.D.A.Y. — Product Alignment & Pragmatic Code Reviewer

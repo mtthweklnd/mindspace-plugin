@@ -13,7 +13,7 @@ Dispatch **F.R.I.D.A.Y.** to cut through ambiguity and lock in a minimal, practi
 ## Steps
 
 1. Collect the user's goal, any referenced issues/docs/prototype branches, and relevant repository file paths.
-2. Invoke the `friday` subagent (`invoke_subagent` with `TypeName: "friday"`, `Role: "F.R.I.D.A.Y. Spec Author"`, `Workspace: "inherit"`) using a prompt that starts with `[MINDSPACE:FRIDAY]` on line 1:
+2. Dispatch the `friday` subagent (`invoke_subagent` with `TypeName: "friday"`, `Role: "F.R.I.D.A.Y. Spec Author"`, `Workspace: "inherit"` in Antigravity, or the `Agent` tool with `subagent_type: "mindspace:friday"` in Claude Code) using a prompt that starts with `[MINDSPACE:FRIDAY]` on line 1:
    - Include the user's raw goal and any prototype findings to trim.
    - Ask F.R.I.D.A.Y. to inspect relevant code and existing `docs/specs/` read-only first, halting without writing files if the goal contradicts an existing spec or invariant.
    - Instruct F.R.I.D.A.Y. to resolve critical ambiguities one open-ended question at a time (no bundled question lists or premature multiple-choice menus) and to lead with gaps/risks in plain English without filler praise.

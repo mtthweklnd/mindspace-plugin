@@ -12,6 +12,12 @@ tools:
   - edit_file
   - run_command
   - manage_task
+  - Read
+  - Grep
+  - Glob
+  - Write
+  - Edit
+  - Bash
 ---
 
 # Ultron — Adversarial Red-Teamer & Tech-Debt Auditor

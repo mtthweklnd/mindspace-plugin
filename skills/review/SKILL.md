@@ -14,9 +14,9 @@ Dispatch **J.A.R.V.I.S.** and **F.R.I.D.A.Y.** concurrently to evaluate code rea
 ## Steps
 
 1. Gather review scope (current `git diff`, branch diff against `main`, PR number, or specific files) plus any relevant spec or Ultron audit report (`docs/audits/`, `tests/adversarial/`).
-2. Invoke both subagents **in parallel** via `invoke_subagent`:
-   - **J.A.R.V.I.S.** (`TypeName: "jarvis"`, `Role: "J.A.R.V.I.S. Security & Architecture Gate"`, `Workspace: "inherit"`), prompt starting with `[MINDSPACE:JARVIS]`: audit architecture boundaries, security vulnerabilities, static types, API compatibility, and execute test suites including `tests/adversarial/` if present.
-   - **F.R.I.D.A.Y.** (`TypeName: "friday"`, `Role: "F.R.I.D.A.Y. Pragmatic Reviewer"`, `Workspace: "inherit"`), prompt starting with `[MINDSPACE:FRIDAY]`: evaluate spec alignment, user problem fit, readability, maintainability, and over-engineering.
+2. Dispatch both subagents **in parallel** (`invoke_subagent` in Antigravity, or parallel `Agent` calls in Claude Code):
+   - **J.A.R.V.I.S.** (`TypeName: "jarvis"`, `Role: "J.A.R.V.I.S. Security & Architecture Gate"`, `Workspace: "inherit"` / `subagent_type: "mindspace:jarvis"`), prompt starting with `[MINDSPACE:JARVIS]`: audit architecture boundaries, security vulnerabilities, static types, API compatibility, and execute test suites including `tests/adversarial/` if present.
+   - **F.R.I.D.A.Y.** (`TypeName: "friday"`, `Role: "F.R.I.D.A.Y. Pragmatic Reviewer"`, `Workspace: "inherit"` / `subagent_type: "mindspace:friday"`), prompt starting with `[MINDSPACE:FRIDAY]`: evaluate spec alignment, user problem fit, readability, maintainability, and over-engineering.
 3. Wait for both subagents to report back and synthesize one unified **Merge Gate Verdict**:
    - **`APPROVE`**: J.A.R.V.I.S. = `APPROVE` **and** F.R.I.D.A.Y. = `ALIGNED`.
    - **`CHANGES_REQUESTED`**: No `CRITICAL`/`HIGH` blockers, but simplification or `MEDIUM` improvements are requested.

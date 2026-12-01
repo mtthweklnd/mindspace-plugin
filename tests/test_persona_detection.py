@@ -80,6 +80,67 @@ class TestPersonaDetection(unittest.TestCase):
             self.assertIsNone(detect_persona({"transcriptPath": str(corrupt)}))
             self.assertIsNone(detect_persona({"transcriptPath": str(Path(tmp) / "missing.jsonl")}))
 
+    def test_detects_claude_code_agent_type_bare_and_namespaced(self) -> None:
+        cases = {
+            "jarvis": "JARVIS",
+            "mindspace:friday": "FRIDAY",
+            "mindspace:edith": "EDITH",
+            "dum-e": "DUM-E",
+            "mindspace:u": "U",
+            "mindspace:ultron": "ULTRON",
+        }
+        for agent_type, expected in cases.items():
+            with self.subTest(agent_type=agent_type):
+                self.assertEqual(detect_persona({"agent_type": agent_type}), expected)
+        self.assertIsNone(detect_persona({"agent_type": "general-purpose"}))
+
+    def test_detects_persona_from_claude_code_transcript_jsonl(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # String message content
+            transcript_str = Path(tmp) / "cc-str.jsonl"
+            steps = [
+                {
+                    "type": "user",
+                    "message": {"role": "user", "content": "[MINDSPACE:FRIDAY]\nDraft spec"},
+                },
+                {
+                    "type": "assistant",
+                    "message": {"role": "assistant", "content": "Reviewing..."},
+                },
+            ]
+            transcript_str.write_text("\n".join(json.dumps(s) for s in steps), encoding="utf-8")
+            self.assertEqual(detect_persona({"transcript_path": str(transcript_str)}), "FRIDAY")
+
+            # Structured content-block list
+            transcript_blocks = Path(tmp) / "cc-blocks.jsonl"
+            steps_blocks = [
+                {
+                    "type": "user",
+                    "message": {
+                        "role": "user",
+                        "content": [{"type": "text", "text": "[MINDSPACE:ULTRON]\nAudit code"}],
+                    },
+                }
+            ]
+            transcript_blocks.write_text(
+                "\n".join(json.dumps(s) for s in steps_blocks), encoding="utf-8"
+            )
+            self.assertEqual(detect_persona({"transcript_path": str(transcript_blocks)}), "ULTRON")
+
+            # Normal Claude session ignores later turn mentioning tag
+            transcript_normal = Path(tmp) / "cc-normal.jsonl"
+            steps_normal = [
+                {"type": "user", "message": {"role": "user", "content": "Fix README typo"}},
+                {
+                    "type": "user",
+                    "message": {"role": "user", "content": "[MINDSPACE:ULTRON] mentioned later"},
+                },
+            ]
+            transcript_normal.write_text(
+                "\n".join(json.dumps(s) for s in steps_normal), encoding="utf-8"
+            )
+            self.assertIsNone(detect_persona({"transcript_path": str(transcript_normal)}))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,13 @@ tools:
   - run_command
   - manage_task
   - search_web
+  - Read
+  - Grep
+  - Glob
+  - Write
+  - Edit
+  - Bash
+  - WebSearch
 ---
 
 # E.D.I.T.H. — Rapid Prototyper & Creative Explorer

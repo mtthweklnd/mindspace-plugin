@@ -100,10 +100,52 @@ class TestPluginIntegrity(unittest.TestCase):
             self.assertNotIn("model", fm, f"{name}.md should not include unsupported 'model' field")
             self.assertNotIn("color", fm, f"{name}.md should not include unsupported 'color' field")
 
-        # Verify J.A.R.V.I.S. has no write/edit tools in its allowlist
+        # Verify J.A.R.V.I.S. has no write/edit tools in its allowlist (Antigravity or Claude Code)
         jarvis_fm = parse_frontmatter(agents_dir / "jarvis.md")
         self.assertNotIn("write_file", jarvis_fm["tools"])
         self.assertNotIn("edit_file", jarvis_fm["tools"])
+        self.assertNotIn("Write", jarvis_fm["tools"])
+        self.assertNotIn("Edit", jarvis_fm["tools"])
+
+    def test_claude_plugin_manifest_matches_root_manifest(self) -> None:
+        root_manifest = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
+        claude_manifest_path = PLUGIN_ROOT / ".claude-plugin" / "plugin.json"
+        self.assertTrue(claude_manifest_path.is_file(), "Missing .claude-plugin/plugin.json")
+        claude_manifest = json.loads(claude_manifest_path.read_text(encoding="utf-8"))
+        for key in ("name", "version", "description"):
+            self.assertEqual(
+                claude_manifest.get(key),
+                root_manifest.get(key),
+                f".claude-plugin/plugin.json '{key}' must match root plugin.json",
+            )
+
+    def test_claude_hooks_json_structure_and_scripts_exist(self) -> None:
+        claude_manifest = json.loads(
+            (PLUGIN_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8")
+        )
+        hooks_rel = claude_manifest.get("hooks", "./hooks/hooks.json")
+        self.assertIsInstance(hooks_rel, str)
+        claude_hooks_path = (PLUGIN_ROOT / hooks_rel).resolve()
+        self.assertTrue(claude_hooks_path.is_file(), f"Missing Claude Code hooks file: {hooks_rel}")
+        data = json.loads(claude_hooks_path.read_text(encoding="utf-8"))
+        self.assertIsInstance(data.get("hooks"), dict)
+        hooks = data["hooks"]
+
+        for event in ("PreToolUse", "PostToolUse", "Stop", "SubagentStop"):
+            self.assertIn(event, hooks, f"{hooks_rel} missing {event}")
+            self.assertTrue(hooks[event], f"{hooks_rel} {event} must be non-empty")
+            for group in hooks[event]:
+                self.assertIn("hooks", group, f"{hooks_rel} {event} group missing hooks list")
+                for handler in group["hooks"]:
+                    cmd = handler["command"]
+                    self.assertIn("${CLAUDE_PLUGIN_ROOT}", cmd)
+                    match = re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\s\"']+\.py)", cmd)
+                    self.assertIsNotNone(match, f"Could not parse script path from: {cmd}")
+                    assert match is not None
+                    self.assertTrue(
+                        (PLUGIN_ROOT / match.group(1)).is_file(),
+                        f"Missing Claude Code hook script: {match.group(1)}",
+                    )
 
     def test_all_six_skills_exist_and_names_match_folders(self) -> None:
         skills_dir = PLUGIN_ROOT / "skills"

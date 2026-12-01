@@ -287,6 +287,89 @@ class TestPreToolGuard(unittest.TestCase):
             self.assertEqual(rc, 0)
             self.assertIsNone(parsed)
 
+    def test_claude_code_pre_tool_use_protocol(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            init_git_repo(repo, branch="main")
+
+            # Normal Claude Code session passes through with empty stdout
+            rc, stdout, parsed = run_guard(
+                {
+                    "session_id": "cc-sess-1",
+                    "cwd": str(repo),
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Write",
+                    "tool_input": {"file_path": str(repo / "src" / "app.py")},
+                }
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(stdout, "")
+            self.assertIsNone(parsed)
+
+            # Ultron Write outside Attic -> Claude Code hookSpecificOutput deny
+            rc, _, parsed = run_guard(
+                {
+                    "session_id": "cc-sess-2",
+                    "agent_type": "mindspace:ultron",
+                    "cwd": str(repo),
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Edit",
+                    "tool_input": {"file_path": str(repo / "src" / "app.py")},
+                }
+            )
+            self.assertEqual(rc, 0)
+            self.assertIsNotNone(parsed)
+            assert parsed is not None
+            hso = parsed["hookSpecificOutput"]
+            self.assertEqual(hso["hookEventName"], "PreToolUse")
+            self.assertEqual(hso["permissionDecision"], "deny")
+            self.assertIn("Attic", hso["permissionDecisionReason"])
+
+            # Ultron Write inside tests/adversarial -> allowed
+            rc, _, parsed = run_guard(
+                {
+                    "session_id": "cc-sess-2",
+                    "agent_type": "mindspace:ultron",
+                    "cwd": str(repo),
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Write",
+                    "tool_input": {"file_path": str(repo / "tests" / "adversarial" / "test_edge.py")},
+                }
+            )
+            self.assertEqual(rc, 0)
+            self.assertIsNone(parsed)
+
+            # U Bash file deletion -> Claude Code permissionDecision == "ask"
+            rc, _, parsed = run_guard(
+                {
+                    "session_id": "cc-sess-3",
+                    "agent_type": "u",
+                    "cwd": str(repo),
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Bash",
+                    "tool_input": {"command": "rm orphaned.py"},
+                }
+            )
+            self.assertEqual(rc, 0)
+            assert parsed is not None
+            self.assertEqual(parsed["hookSpecificOutput"]["permissionDecision"], "ask")
+
+            # E.D.I.T.H. on main -> denied via agent_type
+            rc, _, parsed = run_guard(
+                {
+                    "session_id": "cc-sess-4",
+                    "agent_type": "mindspace:edith",
+                    "cwd": str(repo),
+                    "hook_event_name": "PreToolUse",
+                    "tool_name": "Write",
+                    "tool_input": {"file_path": str(repo / "poc.py")},
+                }
+            )
+            self.assertEqual(rc, 0)
+            assert parsed is not None
+            self.assertEqual(parsed["hookSpecificOutput"]["permissionDecision"], "deny")
+            self.assertIn("main", parsed["hookSpecificOutput"]["permissionDecisionReason"])
+
 
 if __name__ == "__main__":
     unittest.main()

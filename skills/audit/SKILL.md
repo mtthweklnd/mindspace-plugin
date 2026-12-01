@@ -13,7 +13,7 @@ Dispatch **Ultron** to stress-test code, expose breaking edge cases, and challen
 ## Steps
 
 1. Identify the audit scope (changed files from `git diff`, a specific module, or pre-release target) and a concise slug for the audit report.
-2. Invoke the `ultron` subagent (`invoke_subagent` with `TypeName: "ultron"`, `Role: "Ultron Red-Team Auditor"`, `Workspace: "inherit"`) using a prompt that starts with `[MINDSPACE:ULTRON]` on line 1:
+2. Dispatch the `ultron` subagent (`invoke_subagent` with `TypeName: "ultron"`, `Role: "Ultron Red-Team Auditor"`, `Workspace: "inherit"` in Antigravity, or the `Agent` tool with `subagent_type: "mindspace:ultron"` in Claude Code) using a prompt that starts with `[MINDSPACE:ULTRON]` on line 1:
    - Remind Ultron that production source code is read-only (`PreToolUse` hooks deny any write outside `tests/adversarial/`, `docs/audits/`, `audits/`, or the artifact directory).
    - Direct Ultron to write reproducible breaking tests (boundary values, malformed inputs, concurrency/race conditions, failure modes, security edge cases) under `tests/adversarial/`, execute them against unmodified production code, and save the audit report to `docs/audits/<slug>-audit.md`.
 3. Report Ultron's confirmed exploits, test execution results, and challenged assumptions clearly to the user.

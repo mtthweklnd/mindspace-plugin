@@ -29,11 +29,32 @@ VALID_PERSONAS = frozenset({"JARVIS", "FRIDAY", "EDITH", "DUM-E", "U", "ULTRON"}
 
 WRITE_TOOL_NAMES = frozenset(
     {
+        # Antigravity write/edit tools
         "write_file",
         "edit_file",
         "write_to_file",
         "replace_file_content",
         "multi_replace_file_content",
+        # Claude Code write/edit tools
+        "write",
+        "edit",
+        "multiedit",
+        "notebookedit",
+    }
+)
+
+COMMAND_TOOL_NAMES = frozenset({"run_command", "bash"})
+
+CLAUDE_CODE_PAYLOAD_KEYS = frozenset(
+    {
+        "hook_event_name",
+        "tool_name",
+        "tool_input",
+        "session_id",
+        "transcript_path",
+        "stop_hook_active",
+        "agent_type",
+        "agent_id",
     }
 )
 
@@ -66,6 +87,33 @@ def emit_json(data: dict[str, Any]) -> None:
     sys.stdout.flush()
 
 
+def is_claude_code_payload(payload: dict[str, Any]) -> bool:
+    """Return True when the hook payload follows Claude Code's stdin schema."""
+    if (
+        "toolCall" in payload
+        or "conversationId" in payload
+        or "continuationActive" in payload
+    ):
+        return False
+    return any(key in payload for key in CLAUDE_CODE_PAYLOAD_KEYS)
+
+
+def extract_tool_call(payload: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """Extract normalized `(tool_name_lower, args_dict)` for Antigravity or Claude Code."""
+    tool_call = payload.get("toolCall")
+    if isinstance(tool_call, dict):
+        name = str(tool_call.get("name", "")).strip().lower()
+        args = tool_call.get("args")
+        return (name, args if isinstance(args, dict) else {}) if name else None
+
+    tool_name = payload.get("tool_name")
+    if isinstance(tool_name, str) and tool_name.strip():
+        args = payload.get("tool_input")
+        return (tool_name.strip().lower(), args if isinstance(args, dict) else {})
+
+    return None
+
+
 def _extract_tag(text: Any) -> str | None:
     if not isinstance(text, str) or not text:
         return None
@@ -75,19 +123,50 @@ def _extract_tag(text: Any) -> str | None:
     return None
 
 
+def _normalize_agent_type(agent_type: Any) -> str | None:
+    """Map Claude Code `agent_type` (e.g. `mindspace:ultron` or `ultron`) to a persona."""
+    if not isinstance(agent_type, str) or not agent_type.strip():
+        return None
+    candidate = agent_type.strip().rsplit(":", 1)[-1].upper()
+    return candidate if candidate in VALID_PERSONAS else None
+
+
+def _extract_claude_message_text(content: Any) -> str | None:
+    """Extract plain text from a Claude Code transcript message content field."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                text = block.get("text")
+                if isinstance(text, str):
+                    parts.append(text)
+            elif isinstance(block, str):
+                parts.append(block)
+        return "\n".join(parts) if parts else None
+    return None
+
+
 def detect_persona(payload: dict[str, Any]) -> str | None:
     """Identify the active MINDSPACE persona for this hook event.
 
     Checks (in order):
-    1. First USER_INPUT step in `transcriptPath` (stable across multi-turn
-       subagent runs and immune to casual mentions in later turns).
-    2. `lastUserInput` in the payload (covers turn 0 before transcript flush
+    1. Claude Code `agent_type` field (e.g. `ultron` or `mindspace:ultron`).
+    2. First user message in `transcriptPath` (Antigravity) or `transcript_path`
+       (Claude Code) — stable across multi-turn subagent runs and immune to
+       casual mentions in later turns.
+    3. `lastUserInput` in the payload (covers turn 0 before transcript flush
        and direct unit tests).
-    3. Explicit `MINDSPACE_PERSONA` environment variable (testing/debug).
+    4. Explicit `MINDSPACE_PERSONA` environment variable (testing/debug).
 
     Returns canonical uppercase persona name or None for normal sessions.
     """
-    transcript_path = payload.get("transcriptPath")
+    agent_persona = _normalize_agent_type(payload.get("agent_type"))
+    if agent_persona:
+        return agent_persona
+
+    transcript_path = payload.get("transcriptPath") or payload.get("transcript_path")
     if isinstance(transcript_path, str) and transcript_path:
         path = Path(transcript_path)
         if path.is_file():
@@ -112,6 +191,17 @@ def detect_persona(payload: dict[str, Any]) -> str | None:
                             if tag:
                                 return tag
                             break
+                        if step_type == "USER":
+                            message = step.get("message")
+                            if (
+                                isinstance(message, dict)
+                                and str(message.get("role", "")).lower() == "user"
+                            ):
+                                text = _extract_claude_message_text(message.get("content"))
+                                tag = _extract_tag(text)
+                                if tag:
+                                    return tag
+                                break
             except OSError:
                 pass
 
@@ -215,11 +305,11 @@ def load_repo_config(repo_root: Path) -> dict[str, Any]:
 
 
 def resolve_tool_path(tool_call: dict[str, Any], cwd: Path) -> Path | None:
-    """Extract and resolve the target file path from a write/edit tool call."""
-    args = tool_call.get("args")
+    """Extract and resolve the target file path from a write/edit tool call or args dict."""
+    args = tool_call.get("args") if isinstance(tool_call.get("args"), dict) else tool_call
     if not isinstance(args, dict):
         return None
-    for key in ("Path", "TargetFile", "AbsolutePath", "path", "file_path"):
+    for key in ("Path", "TargetFile", "AbsolutePath", "path", "file_path", "notebook_path"):
         val = args.get(key)
         if isinstance(val, str) and val.strip():
             candidate = Path(val.strip())
@@ -230,8 +320,8 @@ def resolve_tool_path(tool_call: dict[str, Any], cwd: Path) -> Path | None:
 
 
 def get_command_line(tool_call: dict[str, Any]) -> str:
-    """Extract the shell command string from a `run_command` tool call."""
-    args = tool_call.get("args")
+    """Extract the shell command string from a `run_command`/`Bash` tool call or args dict."""
+    args = tool_call.get("args") if isinstance(tool_call.get("args"), dict) else tool_call
     if not isinstance(args, dict):
         return ""
     for key in ("CommandLine", "command", "Command"):
@@ -310,9 +400,21 @@ def is_path_allowed(
     return False
 
 
+def resolve_session_id(payload: dict[str, Any]) -> str:
+    """Resolve a stable per-conversation or per-subagent identifier for hook state."""
+    for key in ("conversationId", "agent_id", "session_id"):
+        val = payload.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return "default"
+
+
 def get_state_dir() -> Path:
     """Return a writable directory for per-conversation verification state."""
-    plugin_data = os.environ.get("PLUGIN_DATA", "").strip()
+    plugin_data = (
+        os.environ.get("PLUGIN_DATA", "").strip()
+        or os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
+    )
     base = Path(plugin_data) if plugin_data else Path(tempfile.gettempdir()) / "mindspace-plugin"
     base.mkdir(parents=True, exist_ok=True)
     return base

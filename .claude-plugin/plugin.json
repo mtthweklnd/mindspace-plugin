@@ -1,0 +1,14 @@
+{
+  "name": "mindspace",
+  "version": "0.2.0",
+  "description": "Six-persona multi-agent coding architecture (J.A.R.V.I.S., F.R.I.D.A.Y., E.D.I.T.H., D.U.M.-E, U, Ultron) with layered guardrails and 4-phase orchestration.",
+  "hooks": "./.claude-plugin/hooks.json",
+  "keywords": [
+    "multi-agent",
+    "guardrails",
+    "code-review",
+    "security",
+    "adversarial-testing",
+    "workflow"
+  ]
+}

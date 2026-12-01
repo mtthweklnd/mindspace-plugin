@@ -13,6 +13,12 @@ tools:
   - edit_file
   - run_command
   - manage_task
+  - Read
+  - Grep
+  - Glob
+  - Write
+  - Edit
+  - Bash
 ---
 
 # U — Hygiene, Documentation & Dead-Code Cleanup Worker

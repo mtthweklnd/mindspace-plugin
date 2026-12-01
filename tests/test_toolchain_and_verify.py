@@ -174,6 +174,95 @@ class TestToolchainAndVerify(unittest.TestCase):
             res = verify_file(txt, repo)
             self.assertEqual(res["status"], "fail")
 
+    def test_claude_code_dume_post_edit_and_subagent_stop_flow(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as data_dir:
+            repo = Path(tmp)
+            target = repo / "module.py"
+            target.write_text("def broken(:\n", encoding="utf-8")
+
+            # 1. Claude Code PostToolUse records failure keyed by agent_id
+            rc, out = run_hook(
+                POST_HOOK,
+                {
+                    "session_id": "cc-main",
+                    "agent_id": "cc-dume-01",
+                    "agent_type": "mindspace:dum-e",
+                    "cwd": str(repo),
+                    "hook_event_name": "PostToolUse",
+                    "tool_name": "Write",
+                    "tool_input": {"file_path": str(target)},
+                },
+                data_dir,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(out, {})
+
+            # 2. SubagentStop with stop_hook_active=False -> blocks stop
+            rc, stop_out = run_hook(
+                STOP_HOOK,
+                {
+                    "session_id": "cc-main",
+                    "agent_id": "cc-dume-01",
+                    "agent_type": "mindspace:dum-e",
+                    "cwd": str(repo),
+                    "hook_event_name": "SubagentStop",
+                    "stop_hook_active": False,
+                },
+                data_dir,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(stop_out["decision"], "block")
+            self.assertIn("module.py", stop_out["reason"])
+
+            # 3. SubagentStop with stop_hook_active=True -> allows stop (prevents infinite loop)
+            rc, stop_loop = run_hook(
+                STOP_HOOK,
+                {
+                    "session_id": "cc-main",
+                    "agent_id": "cc-dume-01",
+                    "agent_type": "mindspace:dum-e",
+                    "cwd": str(repo),
+                    "hook_event_name": "SubagentStop",
+                    "stop_hook_active": True,
+                },
+                data_dir,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(stop_loop, {})
+
+            # 4. Fix file -> PostToolUse records pass -> SubagentStop allows stop ({})
+            target.write_text("def fixed() -> int:\n    return 42\n", encoding="utf-8")
+            rc, out = run_hook(
+                POST_HOOK,
+                {
+                    "session_id": "cc-main",
+                    "agent_id": "cc-dume-01",
+                    "agent_type": "mindspace:dum-e",
+                    "cwd": str(repo),
+                    "hook_event_name": "PostToolUse",
+                    "tool_name": "Edit",
+                    "tool_input": {"file_path": str(target)},
+                },
+                data_dir,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(out, {})
+
+            rc, stop_ok = run_hook(
+                STOP_HOOK,
+                {
+                    "session_id": "cc-main",
+                    "agent_id": "cc-dume-01",
+                    "agent_type": "mindspace:dum-e",
+                    "cwd": str(repo),
+                    "hook_event_name": "SubagentStop",
+                    "stop_hook_active": False,
+                },
+                data_dir,
+            )
+            self.assertEqual(rc, 0)
+            self.assertEqual(stop_ok, {})
+
 
 if __name__ == "__main__":
     unittest.main()
